@@ -1,6 +1,11 @@
 (function () {
   "use strict";
 
+  const HOURLY_WAGE_YEN = 1500;
+  const OVERDUE_THRESHOLD_MS = 10 * 60 * 60 * 1000;
+  const BASE_PAGE_TITLE = "ワーク・ポータル｜動画訂正チャット・勤務時間管理";
+  const ROOM_STATUS_ORDER = { open: 0, in_progress: 1, done: 2 };
+
   const ROOM_STATUS_LABEL = {
     open: "未対応",
     in_progress: "対応中",
@@ -34,7 +39,7 @@
     user: null,
     profile: null,
     activeTab: "timer",
-    roomFilter: "all",
+    roomFilter: "active",
     roomSearch: "",
     activeRoomId: null,
     rooms: [],
@@ -57,9 +62,10 @@
       "header-user-name", "header-user-role", "logout-btn", "main-nav",
       "nav-chat-badge", "nav-fix-badge",
       "view-owner-home", "view-timer", "view-chat", "view-sheet",
-      "home-new-room-btn", "kpi-working-count", "kpi-unread-count", "kpi-fix-count",
+      "home-new-room-btn", "home-overdue-alert", "home-overdue-text",
+      "kpi-working-count", "kpi-unread-count", "kpi-fix-count",
       "home-working-list", "home-unread-list", "home-fix-list",
-      "timer-status-badge", "timer-date-label", "timer-display",
+      "timer-overdue-alert", "timer-status-badge", "timer-date-label", "timer-display",
       "timer-start-text", "timer-pause-text", "timer-memo-input",
       "btn-timer-start", "btn-timer-pause", "btn-timer-resume", "btn-timer-stop",
       "timer-error", "timer-recent-list",
@@ -70,7 +76,7 @@
       "chat-messages", "chat-send-form", "chat-timestamp-input", "chat-body-input",
       "chat-send-btn", "chat-send-error",
       "sheet-title", "sheet-desc", "sheet-export-csv", "sheet-month-input",
-      "sheet-staff-filter-wrap", "sheet-staff-filter", "sheet-total-time",
+      "sheet-staff-filter-wrap", "sheet-staff-filter", "sheet-total-time", "sheet-total-wage",
       "sheet-total-count", "sheet-pending-fix", "sheet-member-summary",
       "th-staff-col", "sheet-table-body", "sheet-empty-text",
       "room-modal", "room-create-form", "room-title-input", "room-url-input",
@@ -234,6 +240,25 @@
     return `${h}時間${m}分`;
   }
 
+  function calcWageYen(workMs) {
+    return Math.round((Math.max(0, Number(workMs) || 0) / 3600000) * HOURLY_WAGE_YEN);
+  }
+
+  function isOverdueLog(log, nowMs = Date.now()) {
+    if (!log || (log.status !== "working" && log.status !== "paused")) return false;
+    const startMs = toMillis(log.startAt);
+    if (!startMs) return false;
+    return nowMs - startMs >= OVERDUE_THRESHOLD_MS;
+  }
+
+  function updateDocumentTitle(unreadCount) {
+    document.title = unreadCount > 0 ? `(${unreadCount}) ${BASE_PAGE_TITLE}` : BASE_PAGE_TITLE;
+  }
+
+  function formatYen(yen) {
+    return new Intl.NumberFormat("ja-JP").format(Math.round(Number(yen) || 0)) + "円";
+  }
+
   function computeElapsedWorkMs(log, nowMs = Date.now()) {
     if (!log) return 0;
     if (log.status === "done") return Math.max(0, Number(log.workMs) || 0);
@@ -336,6 +361,7 @@
         state.activeRoomId = null;
 
         if (!user) {
+          updateDocumentTitle(0);
           showScreen("auth");
           return;
         }
@@ -510,6 +536,7 @@
     } else {
       els["nav-chat-badge"].classList.add("hidden");
     }
+    updateDocumentTitle(unreadTotal);
 
     const pendingFixes = isOwner()
       ? state.timeLogs.filter((l) => l.fixRequest && l.fixRequest.status === "pending").length
@@ -527,8 +554,18 @@
   function renderOwnerHome() {
     if (!isOwner()) return;
     const workingLogs = state.timeLogs.filter((l) => l.status === "working" || l.status === "paused");
+    const overdueLogs = workingLogs.filter((l) => isOverdueLog(l));
     const unreadRooms = state.rooms.filter((r) => (Number(r.unreadByOwner) || 0) > 0);
     const pendingFixes = state.timeLogs.filter((l) => l.fixRequest && l.fixRequest.status === "pending");
+
+    if (overdueLogs.length > 0) {
+      const names = overdueLogs.map((l) => l.staffName || "メンバー").join("・");
+      els["home-overdue-text"].textContent =
+        `${names} の計測が10時間以上続いています。終了ボタンの押し忘れがないか確認してください。`;
+      els["home-overdue-alert"].classList.remove("hidden");
+    } else {
+      els["home-overdue-alert"].classList.add("hidden");
+    }
 
     els["kpi-working-count"].textContent = String(workingLogs.length);
     els["kpi-unread-count"].textContent = String(
@@ -554,6 +591,9 @@
           )
         );
         row.appendChild(main);
+        if (isOverdueLog(log)) {
+          row.appendChild(el("span", "status-pill status-open", "押し忘れ注意"));
+        }
         row.appendChild(
           el("span", `status-pill status-${log.status}`, TIMER_STATUS_LABEL[log.status] || log.status)
         );
@@ -631,6 +671,7 @@
   function renderTimer() {
     const active = getMyActiveLog();
     els["timer-date-label"].textContent = formatJstDateKey();
+    els["timer-overdue-alert"].classList.toggle("hidden", !isOverdueLog(active));
 
     const statusKey = active ? active.status : "idle";
     els["timer-status-badge"].className = `status-pill status-${statusKey}`;
@@ -837,15 +878,22 @@
 
   function getFilteredRooms() {
     const kw = state.roomSearch.trim().toLowerCase();
-    return state.rooms.filter((r) => {
-      if (state.roomFilter === "active" && r.status === "done") return false;
-      if (state.roomFilter === "done" && r.status !== "done") return false;
-      if (kw) {
-        const hay = `${r.title || ""} ${r.staffName || ""} ${r.lastMessageText || ""}`.toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
-      return true;
-    });
+    return state.rooms
+      .filter((r) => {
+        if (state.roomFilter === "active" && r.status === "done") return false;
+        if (state.roomFilter === "done" && r.status !== "done") return false;
+        if (kw) {
+          const hay = `${r.title || ""} ${r.staffName || ""} ${r.lastMessageText || ""}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const oa = ROOM_STATUS_ORDER[a.status] ?? 1;
+        const ob = ROOM_STATUS_ORDER[b.status] ?? 1;
+        if (oa !== ob) return oa - ob;
+        return toMillis(b.lastMessageAt) - toMillis(a.lastMessageAt);
+      });
   }
 
   function renderChatRooms() {
@@ -1186,9 +1234,11 @@
   function renderSheet() {
     const logs = getFilteredSheetLogs();
     const totalWorkMs = logs.reduce((sum, l) => sum + computeElapsedWorkMs(l), 0);
+    const totalWageYen = calcWageYen(totalWorkMs);
     const pendingFixes = logs.filter((l) => l.fixRequest && l.fixRequest.status === "pending").length;
 
     els["sheet-total-time"].textContent = formatDurationJP(totalWorkMs);
+    els["sheet-total-wage"].textContent = formatYen(totalWageYen);
     els["sheet-total-count"].textContent = `${logs.length}件`;
     els["sheet-pending-fix"].textContent = `${pendingFixes}件`;
 
@@ -1201,7 +1251,7 @@
       const wrap = els["sheet-member-summary"];
       wrap.replaceChildren();
       for (const [name, ms] of byMember.entries()) {
-        wrap.appendChild(el("span", "member-chip", `${name}：${formatDurationJP(ms)}`));
+        wrap.appendChild(el("span", "member-chip", `${name}：${formatDurationJP(ms)}（${formatYen(calcWageYen(ms))}）`));
       }
     }
 
@@ -1218,12 +1268,17 @@
       tr.appendChild(el("td", "", formatTimeHM(log.startAt)));
       tr.appendChild(el("td", "", log.endAt ? formatTimeHM(log.endAt) : "-"));
       tr.appendChild(el("td", "", formatDurationJP(computeCurrentPauseMs(log))));
-      tr.appendChild(el("td", "", formatDurationJP(computeElapsedWorkMs(log))));
+      const rowWorkMs = computeElapsedWorkMs(log);
+      tr.appendChild(el("td", "", formatDurationJP(rowWorkMs)));
+      tr.appendChild(el("td", "wage-cell", formatYen(calcWageYen(rowWorkMs))));
 
       const memoTd = el("td", "memo-cell");
       memoTd.appendChild(
         el("span", `status-pill status-${log.status}`, TIMER_STATUS_LABEL[log.status] || log.status)
       );
+      if (isOverdueLog(log)) {
+        memoTd.appendChild(el("div", "small-text", "※ 10時間超（押し忘れ注意）"));
+      }
       if (log.memo) {
         memoTd.appendChild(el("div", "small-text", log.memo));
       }
@@ -1344,13 +1399,14 @@
   function handleExportCsv() {
     const logs = getFilteredSheetLogs();
     const monthKey = els["sheet-month-input"].value || formatJstMonthKey();
-    const headers = ["日付", "メンバー", "開始時刻", "終了時刻", "休憩(分)", "勤務(分)", "勤務時間", "状態", "メモ", "修正依頼"];
+    const headers = ["日付", "メンバー", "開始時刻", "終了時刻", "休憩(分)", "勤務(分)", "勤務時間", "時給(円)", "金額(円)", "状態", "メモ", "修正依頼"];
     const rows = [headers.map(csvCell).join(",")];
 
     for (const log of logs) {
       const pauseMin = Math.round(computeCurrentPauseMs(log) / 60000);
       const workMs = computeElapsedWorkMs(log);
       const workMin = Math.round(workMs / 60000);
+      const wageYen = calcWageYen(workMs);
       const fixText = log.fixRequest
         ? `${FIX_STATUS_LABEL[log.fixRequest.status] || log.fixRequest.status} (${log.fixRequest.requestedWorkMinutes}分: ${log.fixRequest.reason || ""})`
         : "";
@@ -1363,6 +1419,8 @@
           pauseMin,
           workMin,
           formatDurationJP(workMs),
+          HOURLY_WAGE_YEN,
+          wageYen,
           TIMER_STATUS_LABEL[log.status] || log.status,
           log.memo || "",
           fixText

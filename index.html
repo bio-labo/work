@@ -140,6 +140,11 @@
           <button id="home-new-room-btn" type="button" class="btn btn-primary">＋ 新しい動画チャット</button>
         </div>
 
+        <div id="home-overdue-alert" class="alert alert-danger hidden" role="alert">
+          <strong>終了ボタンの押し忘れ注意</strong>
+          <p id="home-overdue-text"></p>
+        </div>
+
         <div class="kpi-grid">
           <div class="kpi-card">
             <span class="kpi-label">いま稼働中</span>
@@ -196,6 +201,10 @@
 
         <div class="timer-layout">
           <div class="card timer-card">
+            <div id="timer-overdue-alert" class="alert alert-danger hidden" role="alert">
+              <strong>終了ボタンの押し忘れかもしれません</strong>
+              <p>10時間以上計測が続いています。押し忘れの場合は「勤務を終える」を押し、勤務表の「修正依頼」から正しい時間を申請してください。</p>
+            </div>
             <div class="timer-status-row">
               <span id="timer-status-badge" class="status-pill status-idle">待機中</span>
               <span id="timer-date-label" class="muted-text"></span>
@@ -255,9 +264,9 @@
             <div class="chat-sidebar-tools">
               <input id="chat-search-input" type="search" placeholder="動画名・社員名で検索" maxlength="80">
               <div class="filter-pills" role="group" aria-label="状態フィルタ">
-                <button type="button" class="filter-pill active" data-room-filter="all">すべて</button>
-                <button type="button" class="filter-pill" data-room-filter="active">進行中</button>
+                <button type="button" class="filter-pill active" data-room-filter="active">進行中</button>
                 <button type="button" class="filter-pill" data-room-filter="done">完了</button>
+                <button type="button" class="filter-pill" data-room-filter="all">すべて</button>
               </div>
             </div>
             <div id="chat-room-list" class="room-list"></div>
@@ -340,6 +349,10 @@
               <span class="summary-label">合計勤務時間</span>
               <strong id="sheet-total-time">0時間0分</strong>
             </div>
+            <div class="summary-chip summary-chip-wage">
+              <span class="summary-label">合計金額（時給1,500円）</span>
+              <strong id="sheet-total-wage">0円</strong>
+            </div>
             <div class="summary-chip">
               <span class="summary-label">記録件数</span>
               <strong id="sheet-total-count">0件</strong>
@@ -362,6 +375,7 @@
                   <th>終了</th>
                   <th>休憩</th>
                   <th>勤務時間</th>
+                  <th>金額（1,500円/h）</th>
                   <th>状態 / メモ</th>
                   <th>操作</th>
                 </tr>
