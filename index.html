@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: https://www.gstatic.com https://apis.google.com; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://www.gstatic.com wss://*.firebaseio.com; frame-src 'self' https://work-22407.firebaseapp.com https://accounts.google.com; font-src 'self' file:; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>ワーク・ポータル｜動画訂正チャット・勤務時間管理</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- ローディング表示 -->
+  <div id="boot-screen" class="boot-screen" aria-live="polite">
+    <div class="boot-spinner"></div>
+    <p class="boot-text">読み込み中…</p>
+  </div>
+
+  <!-- タイトル＆ログイン画面 -->
+  <main id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="brand-lockup">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+            <rect width="48" height="48" rx="14" fill="url(#wp-grad)"/>
+            <path d="M14 17.5C14 15.84 15.34 14.5 17 14.5H27C28.66 14.5 30 15.84 30 17.5V24.5C30 26.16 28.66 27.5 27 27.5H21L16.5 31V27.5H17C15.34 27.5 14 26.16 14 24.5V17.5Z" fill="#fff" fill-opacity="0.95"/>
+            <circle cx="32.5" cy="30.5" r="7.5" fill="#10b981" stroke="#fff" stroke-width="2.2"/>
+            <path d="M32.5 26.8V30.7L35.2 32.3" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="wp-grad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#2563eb"/>
+                <stop offset="1" stop-color="#4f46e5"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">ワーク・ポータル</h1>
+          <p class="brand-subtitle">動画の訂正連絡も、勤務時間の記録も、これひとつで。</p>
+        </div>
+      </div>
+
+      <div id="setup-notice" class="alert alert-warning hidden" role="alert">
+        <strong>初期設定がまだ完了していません</strong>
+        <p>新しいFirebaseプロジェクトを作成し、<code>firebase-config.js</code> に設定値を貼り付けてください。手順は同じフォルダの <code>README.md</code> にまとめています。</p>
+      </div>
+
+      <form id="login-form" class="auth-form" autocomplete="on" novalidate>
+        <div class="field">
+          <label for="login-email">メールアドレス</label>
+          <input id="login-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" required maxlength="120">
+        </div>
+        <div class="field">
+          <label for="login-password">パスワード</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required maxlength="128">
+        </div>
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-block">ログイン</button>
+      </form>
+
+      <div class="auth-divider"><span>または</span></div>
+
+      <button id="login-google-btn" type="button" class="btn btn-google btn-block">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"/>
+        </svg>
+        <span>Googleでログイン</span>
+      </button>
+
+      <div class="auth-foot">
+        <p class="auth-note">招待されたメンバー専用です。アカウントの発行やパスワード忘れは社長までご連絡ください。</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ユーザー情報未登録・停止時画面 -->
+  <main id="profile-error-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <h1 class="brand-title">利用権限を確認できませんでした</h1>
+      <p id="profile-error-text" class="muted-text"></p>
+      <div class="btn-row mt-16">
+        <button id="profile-retry-btn" type="button" class="btn btn-primary">再読み込み</button>
+        <button id="profile-logout-btn" type="button" class="btn btn-secondary">ログアウト</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- メインアプリ画面 -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="header-brand">
+          <div class="brand-icon-sm" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="32" height="32" fill="none">
+              <rect width="48" height="48" rx="14" fill="url(#wp-grad-sm)"/>
+              <path d="M14 17.5C14 15.84 15.34 14.5 17 14.5H27C28.66 14.5 30 15.84 30 17.5V24.5C30 26.16 28.66 27.5 27 27.5H21L16.5 31V27.5H17C15.34 27.5 14 26.16 14 24.5V17.5Z" fill="#fff" fill-opacity="0.95"/>
+              <circle cx="32.5" cy="30.5" r="7.5" fill="#10b981" stroke="#fff" stroke-width="2.2"/>
+              <path d="M32.5 26.8V30.7L35.2 32.3" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <defs>
+                <linearGradient id="wp-grad-sm" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#2563eb"/>
+                  <stop offset="1" stop-color="#4f46e5"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <span class="header-title">ワーク・ポータル</span>
+        </div>
+
+        <nav id="main-nav" class="main-nav" aria-label="メインメニュー">
+          <button type="button" class="nav-btn" data-tab="owner-home" data-role="owner">ホーム</button>
+          <button type="button" class="nav-btn" data-tab="timer">勤務タイマー</button>
+          <button type="button" class="nav-btn" data-tab="chat">
+            動画チャット
+            <span id="nav-chat-badge" class="nav-badge hidden">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="sheet">
+            勤務表
+            <span id="nav-fix-badge" class="nav-badge hidden">0</span>
+          </button>
+        </nav>
+
+        <div class="header-user">
+          <div class="user-meta">
+            <span id="header-user-name" class="user-name"></span>
+            <span id="header-user-role" class="role-pill"></span>
+          </div>
+          <button id="logout-btn" type="button" class="btn btn-ghost btn-sm">ログアウト</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- 社長ホーム -->
+      <section id="view-owner-home" class="view hidden" aria-label="社長ホーム">
+        <div class="page-head">
+          <div>
+            <h2 class="page-title">ホーム</h2>
+            <p class="page-desc">稼働中のメンバー・未読の動画チャット・時間修正の依頼を確認できます。</p>
+          </div>
+          <button id="home-new-room-btn" type="button" class="btn btn-primary">＋ 新しい動画チャット</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">いま稼働中</span>
+            <strong id="kpi-working-count" class="kpi-value">0</strong>
+            <span class="kpi-sub">人</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">未読の動画チャット</span>
+            <strong id="kpi-unread-count" class="kpi-value">0</strong>
+            <span class="kpi-sub">件</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">時間修正の依頼</span>
+            <strong id="kpi-fix-count" class="kpi-value">0</strong>
+            <span class="kpi-sub">件</span>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>いま稼働中のメンバー</h3>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="sheet">勤務表を見る</button>
+            </div>
+            <div id="home-working-list" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>未読がある動画チャット</h3>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="chat">チャットを見る</button>
+            </div>
+            <div id="home-unread-list" class="stack-list"></div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-head">
+            <h3>承認待ちの時間修正依頼</h3>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto="sheet">すべて表示</button>
+          </div>
+          <div id="home-fix-list" class="stack-list"></div>
+        </div>
+      </section>
+
+      <!-- 勤務タイマー -->
+      <section id="view-timer" class="view hidden" aria-label="勤務タイマー">
+        <div class="page-head">
+          <div>
+            <h2 class="page-title">勤務タイマー</h2>
+            <p class="page-desc">開始時刻はサーバーに保存されるため、画面を閉じても充電が切れても正確に計測されます。</p>
+          </div>
+        </div>
+
+        <div class="timer-layout">
+          <div class="card timer-card">
+            <div class="timer-status-row">
+              <span id="timer-status-badge" class="status-pill status-idle">待機中</span>
+              <span id="timer-date-label" class="muted-text"></span>
+            </div>
+
+            <div id="timer-display" class="timer-display" aria-live="off">00:00:00</div>
+
+            <div class="timer-meta-grid">
+              <div class="timer-meta-item">
+                <span class="meta-label">開始時刻</span>
+                <strong id="timer-start-text">--:--</strong>
+              </div>
+              <div class="timer-meta-item">
+                <span class="meta-label">合計休憩</span>
+                <strong id="timer-pause-text">0分</strong>
+              </div>
+            </div>
+
+            <div class="field mt-16">
+              <label for="timer-memo-input">今日の作業メモ・連絡事項（任意）</label>
+              <textarea id="timer-memo-input" rows="2" maxlength="500" placeholder="例：〇〇動画のテロップ修正、BGM調整"></textarea>
+            </div>
+
+            <div class="timer-actions">
+              <button id="btn-timer-start" type="button" class="btn btn-primary btn-lg">勤務を始める</button>
+              <button id="btn-timer-pause" type="button" class="btn btn-warning btn-lg hidden">休憩する</button>
+              <button id="btn-timer-resume" type="button" class="btn btn-success btn-lg hidden">再開する</button>
+              <button id="btn-timer-stop" type="button" class="btn btn-danger btn-lg hidden">勤務を終える</button>
+            </div>
+
+            <p id="timer-error" class="form-error hidden" role="alert"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>直近の勤務記録</h3>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto="sheet">勤務表へ</button>
+            </div>
+            <div id="timer-recent-list" class="stack-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 動画チャット（動画ごとに部屋を切り替え） -->
+      <section id="view-chat" class="view hidden" aria-label="動画チャット">
+        <div class="page-head">
+          <div>
+            <h2 class="page-title">動画チャット</h2>
+            <p class="page-desc">動画ごとにチャットを分けて、何分何秒の修正か分かりやすくやり取りできます。</p>
+          </div>
+          <button id="chat-new-room-btn" type="button" class="btn btn-primary">＋ 新しい動画チャット</button>
+        </div>
+
+        <div id="chat-workspace" class="chat-workspace">
+          <!-- 左：動画ルーム一覧 -->
+          <aside class="card chat-sidebar">
+            <div class="chat-sidebar-tools">
+              <input id="chat-search-input" type="search" placeholder="動画名・社員名で検索" maxlength="80">
+              <div class="filter-pills" role="group" aria-label="状態フィルタ">
+                <button type="button" class="filter-pill active" data-room-filter="all">すべて</button>
+                <button type="button" class="filter-pill" data-room-filter="active">進行中</button>
+                <button type="button" class="filter-pill" data-room-filter="done">完了</button>
+              </div>
+            </div>
+            <div id="chat-room-list" class="room-list"></div>
+          </aside>
+
+          <!-- 右：選択中の動画チャット -->
+          <div class="card chat-panel">
+            <div id="chat-empty-state" class="empty-state">
+              <p class="empty-title">動画チャットを選択してください</p>
+              <p class="muted-text">左の一覧から動画を選ぶか、「＋ 新しい動画チャット」から作成できます。</p>
+            </div>
+
+            <div id="chat-active-panel" class="chat-active hidden">
+              <div class="chat-room-head">
+                <button id="chat-back-btn" type="button" class="btn btn-ghost btn-sm mobile-only">← 一覧</button>
+                <div class="chat-room-head-info">
+                  <div class="chat-room-title-row">
+                    <h3 id="active-room-title" class="chat-room-title"></h3>
+                    <span id="active-room-status-pill" class="status-pill"></span>
+                  </div>
+                  <div class="chat-room-meta">
+                    <span id="active-room-staff" class="muted-text"></span>
+                    <a id="active-room-url" class="text-link hidden" target="_blank" rel="noopener noreferrer">動画を開く ↗</a>
+                  </div>
+                </div>
+                <div id="active-room-owner-controls" class="chat-room-controls hidden">
+                  <label class="sr-only" for="active-room-status-select">部屋の状態</label>
+                  <select id="active-room-status-select">
+                    <option value="open">未対応</option>
+                    <option value="in_progress">対応中</option>
+                    <option value="done">完了</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+
+              <form id="chat-send-form" class="chat-composer" novalidate>
+                <div class="chat-composer-row">
+                  <input id="chat-timestamp-input" class="composer-time" type="text" maxlength="20" placeholder="例 01:23" aria-label="動画の再生位置">
+                  <textarea id="chat-body-input" rows="2" maxlength="2000" placeholder="訂正内容や連絡を入力（例：テロップの誤字を直してください）" required></textarea>
+                </div>
+                <div class="chat-composer-actions">
+                  <span class="muted-text small-text">時刻は任意です（Enterで改行、ボタンで送信）</span>
+                  <button id="chat-send-btn" type="submit" class="btn btn-primary">送信</button>
+                </div>
+                <p id="chat-send-error" class="form-error hidden" role="alert"></p>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 勤務表 -->
+      <section id="view-sheet" class="view hidden" aria-label="勤務表">
+        <div class="page-head">
+          <div>
+            <h2 id="sheet-title" class="page-title">勤務表</h2>
+            <p id="sheet-desc" class="page-desc">月別・人別の勤務時間を確認し、CSVとして書き出せます。</p>
+          </div>
+          <button id="sheet-export-csv" type="button" class="btn btn-secondary">CSV書き出し</button>
+        </div>
+
+        <div class="card">
+          <div class="sheet-toolbar">
+            <div class="field-inline">
+              <label for="sheet-month-input">対象月</label>
+              <input id="sheet-month-input" type="month">
+            </div>
+            <div id="sheet-staff-filter-wrap" class="field-inline hidden">
+              <label for="sheet-staff-filter">メンバー</label>
+              <select id="sheet-staff-filter">
+                <option value="all">全員</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="sheet-summary-grid">
+            <div class="summary-chip">
+              <span class="summary-label">合計勤務時間</span>
+              <strong id="sheet-total-time">0時間0分</strong>
+            </div>
+            <div class="summary-chip">
+              <span class="summary-label">記録件数</span>
+              <strong id="sheet-total-count">0件</strong>
+            </div>
+            <div class="summary-chip">
+              <span class="summary-label">修正依頼（未処理）</span>
+              <strong id="sheet-pending-fix">0件</strong>
+            </div>
+          </div>
+
+          <div id="sheet-member-summary" class="member-summary hidden"></div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>日付</th>
+                  <th id="th-staff-col" class="hidden">メンバー</th>
+                  <th>開始</th>
+                  <th>終了</th>
+                  <th>休憩</th>
+                  <th>勤務時間</th>
+                  <th>状態 / メモ</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="sheet-table-body"></tbody>
+            </table>
+          </div>
+          <p id="sheet-empty-text" class="empty-inline hidden">この期間の勤務記録はありません。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- モーダル：新しい動画チャット作成 -->
+  <div id="room-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="room-modal-title">新しい動画チャットを作成</h3>
+        <button type="button" class="icon-close" data-close-modal="room-modal" aria-label="閉じる">×</button>
+      </div>
+      <form id="room-create-form" class="modal-body" novalidate>
+        <div class="field">
+          <label for="room-title-input">動画タイトル <span class="req">*</span></label>
+          <input id="room-title-input" type="text" maxlength="120" placeholder="例：12月28日公開 ショート動画A" required>
+        </div>
+        <div class="field">
+          <label for="room-url-input">動画URL（任意）</label>
+          <input id="room-url-input" type="url" maxlength="500" placeholder="https://...">
+        </div>
+        <div id="room-staff-field" class="field hidden">
+          <label for="room-staff-select">やり取りする社員 <span class="req">*</span></label>
+          <select id="room-staff-select"></select>
+        </div>
+        <div class="field">
+          <label for="room-first-ts-input">再生位置・タイムスタンプ（任意）</label>
+          <input id="room-first-ts-input" type="text" maxlength="20" placeholder="例：01:23">
+        </div>
+        <div class="field">
+          <label for="room-first-body-input">最初のメッセージ（任意）</label>
+          <textarea id="room-first-body-input" rows="3" maxlength="2000" placeholder="訂正箇所や連絡事項があれば入力してください"></textarea>
+        </div>
+        <p id="room-create-error" class="form-error hidden" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="room-modal">キャンセル</button>
+          <button id="room-create-submit" type="submit" class="btn btn-primary">作成する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- モーダル：勤務時間修正依頼 -->
+  <div id="fix-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fix-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="fix-modal-title">勤務時間の修正を依頼</h3>
+        <button type="button" class="icon-close" data-close-modal="fix-modal" aria-label="閉じる">×</button>
+      </div>
+      <form id="fix-request-form" class="modal-body" novalidate>
+        <input id="fix-log-id" type="hidden">
+        <p id="fix-log-summary" class="muted-text small-text"></p>
+        <div class="field">
+          <label for="fix-minutes-input">希望する勤務時間（分） <span class="req">*</span></label>
+          <input id="fix-minutes-input" type="number" min="0" max="1440" step="1" required>
+        </div>
+        <div class="field">
+          <label for="fix-reason-input">理由・メモ <span class="req">*</span></label>
+          <textarea id="fix-reason-input" rows="3" maxlength="300" placeholder="例：終了ボタンを押し忘れたため、実際は18:30までの稼働でした。" required></textarea>
+        </div>
+        <p id="fix-request-error" class="form-error hidden" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="fix-modal">キャンセル</button>
+          <button id="fix-request-submit" type="submit" class="btn btn-primary">修正を依頼する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="./firebase-config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
